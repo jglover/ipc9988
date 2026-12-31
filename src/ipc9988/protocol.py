@@ -7,7 +7,7 @@ from typing import Dict, Optional
 
 from . import cipher
 from .const import ENV, MT_DEFAULT, MT_LOGIN, MT_QUERY, MT_REBOOT, MT_SET, PORT
-from .exceptions import LoginError, ProtocolError
+from .exceptions import LoginError, ProtocolError, UnreachableError
 
 
 def _login_body(user: str, password: str, total: int = 0x48, pwd_off: int = 0x24) -> bytes:
@@ -59,7 +59,12 @@ class Connection:
 
     # -- lifecycle --
     def connect(self) -> None:
-        self._sock = socket.create_connection((self.host, PORT), self.timeout)
+        try:
+            self._sock = socket.create_connection((self.host, PORT), self.timeout)
+        except OSError as err:
+            raise UnreachableError(
+                "cannot reach %s:%d (%s)" % (self.host, PORT, err)
+            ) from err
         self._sock.settimeout(self.timeout)
         self._seq = 0
 
