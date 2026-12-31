@@ -9,7 +9,7 @@ from .camera import Camera, ip_to_bytes, ip_to_str
 from .exceptions import LoginError, ProtocolError, Ipc9988Error, UnreachableError
 from .protocol import Connection
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 __all__ = [
     "Camera",
     "Connection",
