@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 from typing import List, Optional
 
+from . import const as C
 from .camera import Camera
 
 USAGE = """\
@@ -16,7 +17,17 @@ ipc9988 HOST USER PWD <command> [args]
   net
   static IP MASK GW [modebyte]
   dhcp
-  schedule show | allon | alloff
+  floodlight schedule (when the light is armed to respond to motion):
+  schedule show
+  schedule allon | alloff
+  schedule set    DAYS HH:MM HH:MM   arm the light only in this window
+  schedule arm    DAYS HH:MM HH:MM   add an armed window (keep the rest)
+  schedule disarm DAYS HH:MM HH:MM   clear an armed window (keep the rest)
+  schedule clear  DAYS               disarm the given days entirely
+     DAYS: all | weekdays | weekends | mon | mon-fri | sat,sun | 0-6 (day 0 = Sunday)
+     times are 24h on 30-min steps; end 24:00 = midnight
+  siren-schedule show|allon|alloff|set|arm|disarm|clear ...
+     same grid for the siren's arm schedule (page 861); 'siren-schedule show' first
   defaults                  show factory-default network + admin password
   reboot
   factory-reset settings    reset feature pages; keep network + password
@@ -36,6 +47,85 @@ def _hexdump(data: bytes) -> str:
         text = "".join(chr(b) if 32 <= b < 127 else "." for b in chunk)
         rows.append("  %04x  %-47s  %s" % (i, hexs, text))
     return "\n".join(rows)
+
+
+_DAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+
+
+def _day_index(tok: str) -> int:
+    tok = tok.strip()
+    if tok in _DAYS:
+        return _DAYS[tok]
+    if tok.isdigit() and 0 <= int(tok) <= 6:
+        return int(tok)
+    raise ValueError("bad day: %r" % tok)
+
+
+def _parse_days(spec: str) -> List[int]:
+    spec = spec.strip().lower()
+    if spec == "all":
+        return list(range(C.FLOOD_SCHED_DAYS))
+    if spec == "weekdays":
+        return [1, 2, 3, 4, 5]
+    if spec == "weekends":
+        return [0, 6]
+    out: List[int] = []
+    for tok in spec.split(","):
+        if "-" in tok:
+            a, b = tok.split("-", 1)
+            ai, bi = _day_index(a), _day_index(b)
+            if bi < ai:
+                raise ValueError("day range must be ascending (use a,b or 'weekends'): %r" % tok)
+            out.extend(range(ai, bi + 1))
+        else:
+            out.append(_day_index(tok))
+    return sorted(set(out))
+
+
+def _parse_slot(hhmm: str) -> int:
+    h, _, m = hhmm.strip().partition(":")
+    mins = int(h) * 60 + (int(m) if m else 0)
+    if mins % C.FLOOD_SCHED_SLOT_MINUTES or not 0 <= mins <= 1440:
+        raise ValueError("time must be 00:00-24:00 on %d-min steps: %r"
+                         % (C.FLOOD_SCHED_SLOT_MINUTES, hhmm))
+    return mins // C.FLOOD_SCHED_SLOT_MINUTES
+
+
+def _print_schedule(grid: List[List[int]]) -> None:
+    ruler = [" "] * C.FLOOD_SCHED_SLOTS
+    for hour in (0, 6, 12, 18):
+        lbl = "%02d" % hour
+        ruler[hour * 2:hour * 2 + len(lbl)] = list(lbl)
+    print("     " + "".join(ruler))
+    for d, row in enumerate(grid):
+        print("day%d %s" % (d, "".join("#" if x else "." for x in row)))
+
+
+def _do_schedule(cam: Camera, page: int, rest: List[str]) -> int:
+    """Run a schedule subcommand against ``page`` (floodlight 838 or siren 861)."""
+    sub = rest[0] if rest else "show"
+    if sub == "show":
+        _print_schedule(cam.get_schedule(page))
+    elif sub == "allon":
+        print("all-on:", cam.set_schedule_all(True, page))
+    elif sub == "alloff":
+        print("all-off:", cam.set_schedule_all(False, page))
+    elif sub in ("set", "arm", "disarm"):
+        days = _parse_days(rest[1])
+        start, end = _parse_slot(rest[2]), _parse_slot(rest[3])
+        cam.set_schedule_window(days, start, end,
+                                armed=(sub != "disarm"), replace=(sub == "set"), page=page)
+        print("schedule updated:")
+        _print_schedule(cam.get_schedule(page))
+    elif sub == "clear":
+        days = _parse_days(rest[1])
+        cam.set_schedule_window(days, 0, C.FLOOD_SCHED_SLOTS, armed=False, replace=True, page=page)
+        print("schedule updated:")
+        _print_schedule(cam.get_schedule(page))
+    else:
+        print(USAGE)
+        return 1
+    return 0
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -76,14 +166,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif cmd == "dhcp":
         print("dhcp restored & reachable:", cam.set_dhcp())
     elif cmd == "schedule":
-        sub = rest[0] if rest else "show"
-        if sub == "show":
-            for d, row in enumerate(cam.get_schedule()):
-                print("day%d: %s" % (d, "".join("#" if x else "." for x in row)))
-        elif sub == "allon":
-            print("schedule all-on:", cam.set_schedule_all(True))
-        elif sub == "alloff":
-            print("schedule all-off:", cam.set_schedule_all(False))
+        return _do_schedule(cam, C.PAGE_FLOOD, rest)
+    elif cmd == "siren-schedule":
+        return _do_schedule(cam, C.PAGE_SIREN, rest)
     elif cmd == "defaults":
         print(cam.defaults())
     elif cmd == "reboot":

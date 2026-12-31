@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import struct
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 from . import const as C
 from .exceptions import Ipc9988Error
@@ -255,19 +255,77 @@ class Camera:
                 out["rebooted"] = False
         return out
 
-    # ------------------------------------------------------ floodlight schedule
-    def get_schedule(self) -> List[List[int]]:
-        s = self.read_page(C.PAGE_FLOOD)
+    # ------------------------------------- floodlight / siren weekly schedule
+    # The floodlight (page 838) and siren (page 861) share the same grid layout:
+    # FLOOD_SCHED_DAYS day rows of FLOOD_SCHED_SLOTS half-hour slots at offset
+    # FLOOD_SCHED_BASE, one 0/1 byte each. day 0 = Sunday. The ``page`` argument
+    # selects which device; it defaults to the floodlight.
+    def get_schedule(self, page: int = C.PAGE_FLOOD) -> List[List[int]]:
+        """Return a weekly arming schedule as ``FLOOD_SCHED_DAYS`` day rows of
+        ``FLOOD_SCHED_SLOTS`` half-hour flags. A set slot means the device is
+        armed during that half hour (the floodlight responds to motion; the
+        siren is armed to sound) rather than forced on. ``page`` picks the
+        device: ``PAGE_FLOOD`` (default) or ``PAGE_SIREN``."""
+        s = self.read_page(page)
         return [
             [s[C.FLOOD_SCHED_BASE + d * C.FLOOD_SCHED_SLOTS + sl] for sl in range(C.FLOOD_SCHED_SLOTS)]
             for d in range(C.FLOOD_SCHED_DAYS)
         ]
 
-    def set_schedule_all(self, armed: bool = True) -> bool:
+    def set_schedule_all(self, armed: bool = True, page: int = C.PAGE_FLOOD) -> bool:
         v = 1 if armed else 0
         edits: Dict[int, object] = {}
         for d in range(C.FLOOD_SCHED_DAYS):
             for sl in range(C.FLOOD_SCHED_SLOTS):
                 edits[C.FLOOD_SCHED_BASE + d * C.FLOOD_SCHED_SLOTS + sl] = v
-        self._patch(C.PAGE_FLOOD, edits)
+        self._patch(page, edits)
         return True
+
+    def set_schedule(self, grid: List[List[int]], page: int = C.PAGE_FLOOD) -> bool:
+        """Write a whole weekly arming schedule: ``FLOOD_SCHED_DAYS`` day rows of
+        ``FLOOD_SCHED_SLOTS`` half-hour slots, each 0 (not armed) or 1 (armed).
+        ``page`` selects the floodlight (default) or ``PAGE_SIREN``."""
+        if len(grid) != C.FLOOD_SCHED_DAYS:
+            raise ValueError("schedule needs %d day rows" % C.FLOOD_SCHED_DAYS)
+        edits: Dict[int, object] = {}
+        for d, row in enumerate(grid):
+            if len(row) != C.FLOOD_SCHED_SLOTS:
+                raise ValueError("day %d needs %d slots" % (d, C.FLOOD_SCHED_SLOTS))
+            for sl, val in enumerate(row):
+                edits[C.FLOOD_SCHED_BASE + d * C.FLOOD_SCHED_SLOTS + sl] = 1 if val else 0
+        self._patch(page, edits)
+        return True
+
+    def set_schedule_window(self, days: Iterable[int], start_slot: int, end_slot: int,
+                            armed: bool = True, replace: bool = False,
+                            page: int = C.PAGE_FLOOD) -> bool:
+        """Arm (``armed=True``) or disarm the device for the half-hour slots
+        ``[start_slot, end_slot)`` on each day index in ``days``. An armed slot
+        means the floodlight responds to motion (or the siren is armed to sound)
+        then. ``replace`` clears a day before applying the window. ``page``
+        selects the floodlight (default) or ``PAGE_SIREN``."""
+        if not 0 <= start_slot < end_slot <= C.FLOOD_SCHED_SLOTS:
+            raise ValueError("slot range out of bounds")
+        grid = self.get_schedule(page)
+        v = 1 if armed else 0
+        for d in days:
+            if not 0 <= d < C.FLOOD_SCHED_DAYS:
+                raise ValueError("day index %d out of range" % d)
+            if replace:
+                grid[d] = [0] * C.FLOOD_SCHED_SLOTS
+            for sl in range(start_slot, end_slot):
+                grid[d][sl] = v
+        return self.set_schedule(grid, page)
+
+    # Siren schedule (page 861): thin wrappers over the shared grid methods.
+    def get_siren_schedule(self) -> List[List[int]]:
+        """Return the siren's weekly arming schedule (page 861)."""
+        return self.get_schedule(C.PAGE_SIREN)
+
+    def set_siren_schedule(self, grid: List[List[int]]) -> bool:
+        return self.set_schedule(grid, C.PAGE_SIREN)
+
+    def set_siren_schedule_window(self, days: Iterable[int], start_slot: int, end_slot: int,
+                                  armed: bool = True, replace: bool = False) -> bool:
+        return self.set_schedule_window(days, start_slot, end_slot,
+                                        armed=armed, replace=replace, page=C.PAGE_SIREN)

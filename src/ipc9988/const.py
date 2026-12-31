@@ -19,6 +19,7 @@ PAGE_PREVIEW: int = 715   # live manual override (floodlight/siren, day or night
 PAGE_USER: int = 505      # user/password table
 PAGE_NETWORK: int = 511   # network base (ip/mask/gw/mode)
 PAGE_FLOOD: int = 838     # floodlight config + schedule
+PAGE_SIREN: int = 861     # MsgSoundAlarmParam: siren config + schedule (same grid layout)
 PAGE_MOTION: int = 516    # motion detection
 PAGE_PIR: int = 723       # PIR detection
 
@@ -49,6 +50,7 @@ NET_MODE_STATIC: int = 0
 FLOOD_SCHED_BASE: int = 0x08
 FLOOD_SCHED_DAYS: int = 7
 FLOOD_SCHED_SLOTS: int = 48   # 48 half-hour slots per day
+FLOOD_SCHED_SLOT_MINUTES: int = 30
 
 # pages whose config factory-reset is meaningful (read defaults via MT_DEFAULT, write via MT_SET)
 RESET_PAGES_SETTINGS = (PAGE_FLOOD, PAGE_MOTION, PAGE_PIR, PAGE_PREVIEW)

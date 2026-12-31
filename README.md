@@ -81,12 +81,22 @@ ipc9988 HOST USER PWD <command> [args]
   static IP MASK GW [modebyte]
   dhcp
   schedule show | allon | alloff
+  schedule set|arm|disarm DAYS HH:MM HH:MM   # floodlight motion-arming schedule
+  schedule clear DAYS
+  siren-schedule show|allon|alloff|set|arm|disarm|clear ...   # same, for the siren
   defaults
   reboot
   factory-reset settings | full
   read PAGE
   set  PAGE OFF VAL
 ```
+
+`schedule` controls the floodlight's weekly plan: a set slot means the floodlight is armed to
+respond to motion during that half hour, not that the light is forced on. The grid is 7 days of
+48 half-hour slots (day 0 = Sunday); `schedule show` prints an hour ruler. The siren has its own
+identical schedule on page 861: `siren-schedule` takes the same subcommands. The siren grid's
+layout is mirrored from the floodlight and matches the partial page-861 dump we have; run
+`siren-schedule show` (read-only) to confirm it looks right before relying on siren writes.
 
 `ipc9988-discover` finds cameras on the local network and can act on all of them at once:
 

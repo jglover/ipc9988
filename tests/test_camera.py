@@ -54,6 +54,7 @@ def fake_transport(monkeypatch):
         C.PAGE_USER: bytearray(0x780),
         C.PAGE_NETWORK: bytearray(0x1B0),
         C.PAGE_FLOOD: bytearray(0x160),
+        C.PAGE_SIREN: bytearray(0x160),
         C.PAGE_MOTION: bytearray(0x1d0),
         C.PAGE_PIR: bytearray(0x1e0),
     }
@@ -118,6 +119,41 @@ def test_schedule():
     c = cam()
     c.set_schedule_all(True)
     assert sum(c.get_schedule()[0]) == C.FLOOD_SCHED_SLOTS
+
+
+def test_schedule_window_set_arm_disarm():
+    c = cam()
+    c.set_schedule_all(False)
+    # set day 1 to exactly 18:00-23:00 (slots 36..46)
+    c.set_schedule_window([1], 36, 46, armed=True, replace=True)
+    row = c.get_schedule()[1]
+    assert sum(row) == 10
+    assert all(row[sl] for sl in range(36, 46))
+    assert row[35] == 0 and row[46] == 0
+    # arm an extra window without clearing the rest
+    c.set_schedule_window([1], 12, 14, armed=True)
+    assert sum(c.get_schedule()[1]) == 12
+    # disarm part of the original window
+    c.set_schedule_window([1], 36, 38, armed=False)
+    assert sum(c.get_schedule()[1]) == 10
+    # untouched days stay off
+    assert sum(c.get_schedule()[0]) == 0
+
+
+def test_set_schedule_validates_shape():
+    c = cam()
+    with pytest.raises(ValueError):
+        c.set_schedule([[0] * C.FLOOD_SCHED_SLOTS] * (C.FLOOD_SCHED_DAYS - 1))
+
+
+def test_siren_schedule_is_a_separate_page():
+    c = cam()
+    # Sunday (day 0) 20:00-22:00 = slots 40..43 on the siren page only
+    c.set_siren_schedule_window([0], 40, 44, armed=True, replace=True)
+    srow = c.get_siren_schedule()[0]
+    assert sum(srow) == 4 and all(srow[sl] for sl in range(40, 44))
+    # the floodlight schedule (different page) is untouched
+    assert sum(c.get_schedule()[0]) == 0
 
 
 def test_reboot():

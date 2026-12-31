@@ -62,6 +62,14 @@ JSON under `MsgFloodLightParam`, per channel: FloodLightValue (1-100), BrightTim
 FloodLightMode (0 normal/1 strobe), StrobeFrequency, Sensitivity, SensitivityExNight,
 FloodLightSwitch, AlarmOut, AlarmOutTime, RecordSwitch, RecordDelayTime, loudAlarmLink,
 SirenValue (1-10), SirenTime, SirenSwitch.
+Weekly schedule grid at struct offset 0x08: 7 days x 48 half-hour slots, one 0/1 byte each
+(FLOOD_SCHED_BASE/DAYS/SLOTS). A set slot = floodlight armed to respond to motion in that half
+hour (a motion-arming window), not the light forced on. day 0 = Sunday.
+Siren schedule: page 861 (MsgSoundAlarmParam) carries the same grid. Its partial dump
+`00 01 32 64 32 00 01 00 | 01 ...` is an 8-byte config header (vol 0x64=100, dur 0x32=50) then
+0/1 slot bytes from offset 0x08 - same base/shape as the floodlight. The library drives it via
+the shared schedule methods with page=PAGE_SIREN; the full 336-byte region should be confirmed
+against a live `read 861` before trusting siren writes.
 
 ## Other verified facts
 - [VERIFIED] Camera creds: admin / <password> (RTSP + ONVIF work).
