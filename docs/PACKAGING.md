@@ -35,7 +35,7 @@ Repository requirements (HACS):
 - Integration code under `custom_components/<domain>/`; only one integration per repository.
 - `manifest.json` in that directory with at least `domain`, `name`, `documentation`,
   `issue_tracker`, `codeowners`; plus `version` (semver) and, in practice, `config_flow`,
-  `integration_type`, `iot_class`, and `requirements` (e.g. `"ipc9988==1.0.0"`).
+  `integration_type`, `iot_class`, and `requirements` (e.g. `"ipc9988==0.1.0"`).
 - `hacs.json` at the repository root.
 - `README.md`. A HACS validation GitHub Action is recommended.
 - Listing in the default HACS store requires a submission to the hacs/default repo and brand

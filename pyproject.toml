@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ipc9988"
-version = "1.0.0"
+version = "0.1.0"
 description = "Control NHD-865-class IP cameras (RaySharp 9988 protocol) over the network, without an NVR."
 readme = "README.md"
 requires-python = ">=3.7"
